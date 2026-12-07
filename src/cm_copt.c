@@ -2200,6 +2200,9 @@ int cm_cmd_dial(LPTTS_HANDLE_T phTTS) {
 	/********************************************************************/
 
 	pChar = pCmd_t->pString[0];
+	/* [:dial:1234] (no space before the number) leaves no string - don't crash */
+	if(pChar == NULL)
+		return (CMD_bad_string);
 
 	while(pChar != NULL && *pChar != '\0') {
 		/******************************************************************/

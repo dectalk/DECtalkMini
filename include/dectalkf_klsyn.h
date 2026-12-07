@@ -232,7 +232,19 @@ for a 4.5 or NWS build this should not be defined. It is needed for German, othe
 // #define VDF_DECTALKEXPRESS_43
 // #define VDF_DECTALK_44
 // #define VDF_DECTALK_41
+// DT499: classic US English DECtalk 4.99 (from github.com/dgomez42/dectalk, src/docs/DT499.md there):
+// DECtalk PC 4.0 male + DECtalk 4.3 female tables, the voices from the DECtalk user guide, DECtalk 4.0
+// intonation and timing, sung notes exactly on A = 440 with smooth glides, phoneme input as in the DEC
+// versions, head-size fixes, classic amplitudes and breathiness. Define NO_DT499 for the previous voice.
+#ifndef NO_DT499
+#define DT499
+#endif
+#ifdef DT499
+#define DT499_SING
+#define VDF_DT499
+#else
 #define VDF_DECTALK_43
+#endif
 
 // Which voice rom to use
 // VOICE_ROM_BETA5 -> voice rom generated from 88_mal and 88_fem
@@ -248,7 +260,14 @@ for a 4.5 or NWS build this should not be defined. It is needed for German, othe
 // #define VOICE_ROM_1996
 // #define VOICE_ROM_DECTALK_41
 // #define VOICE_ROM_DECTALK_43
+#ifdef DT499
+#define VOICE_ROM_DT499
+// DECtalk PC 4.0 male with the DECtalk 4.3 female (comment out for the 4.0 tables for both)
+#define VOICE_ROM_DT499_43F
+#define US_FEM_POINTERS
+#else
 #define VOICE_ROM_DECTALK_1996M_43F
+#endif
 
 #if defined(VOICE_ROM_1997) || defined(VOICE_ROM_1996) || defined(VOICE_ROM_DECTALK_41) || defined(VOICE_ROM_DECTALK_43) || defined(VOICE_ROM_DECTALK_1996M_43F) || defined(VOICE_ROM_DTC_03_03JAN89)
 #ifdef LIKE_43_OR_44

@@ -55,7 +55,11 @@
 
 #include "p_fr_rom.c"
 #include "p_gr_rom.c"
-#if defined(VOICE_ROM_1997)
+#if defined(VOICE_ROM_DT499_43F)
+#include "p_us_rom_dt499_43f.c"
+#elif defined(VOICE_ROM_DT499)
+#include "p_us_rom_dt499.c"
+#elif defined(VOICE_ROM_1997)
 #include "p_us_rom_1997.c"
 #elif defined(VOICE_ROM_1996)
 #include "p_us_rom_1996.c"

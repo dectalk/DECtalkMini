@@ -169,6 +169,10 @@ extern const short fr_malamp[];
 #endif
 
 extern const short us_femloc[];
+#ifdef US_FEM_POINTERS
+extern const short us_femplocu[];
+extern const short us_femptram[];
+#endif
 extern const short us_femdip[];
 extern const short us_femtar[];
 extern const short us_femamp[];
