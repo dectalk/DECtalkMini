@@ -68,6 +68,41 @@
 	tz_delay_1 = tz_input; \
 	tz_input += (S16)(temp0 >> 12);
 
+#ifdef HSKLATT
+/* Head size as Klattara does it: every resonance moves by the same factor as the formants, and its bandwidth
+   moves with it, so the shape of the spectrum stays the same; and a formant that the head size pushes towards
+   the top of the band is widened until its peak is no higher than at the voice's own head size (a resonator's
+   peak grows as it nears Nyquist: that is what blew up the small female heads at 8 kHz). hk_ratio is the
+   head-size factor against the voice's own head size (1.0 there, so standard voices are untouched). */
+#include <math.h>
+static double hk_ratio = 1.0;
+static double hk_peak ( double f, double bw )
+{
+  double r = exp ( -3.14159265358979 * bw / 10000.0 ), th = 2.0 * 3.14159265358979 * f / 10000.0;
+  double b = 2.0 * r * cos ( th ), c = -r * r, a = 1.0 - b - c;
+  double re = 1.0 - b * cos ( th ) - c * cos ( 2.0 * th ), im = b * sin ( th ) + c * sin ( 2.0 * th );
+  return fabs ( a ) / sqrt ( re * re + im * im );
+}
+static void hk_adjust ( S16 *freq, S16 *bw )
+{
+  double f = *freq, b0 = *bw, b, fd, ref, lo, hi; int i;
+  if ( hk_ratio == 1.0 || f <= 0 || f >= 4500 || b0 <= 0 ) return;
+  b = b0 * hk_ratio;
+  fd = f / hk_ratio;
+  if ( fd > 0 && fd < 4500 )
+  {
+    ref = hk_peak ( fd, b0 );
+    if ( hk_peak ( f, b ) > ref )
+    {
+      lo = b; hi = 9000.0;
+      for ( i = 0; i < 30; i++ ) { double m = ( lo + hi ) / 2; if ( hk_peak ( f, m ) > ref ) lo = m; else hi = m; }
+      b = hi;
+    }
+  }
+  if ( b > 9000.0 ) b = 9000.0; if ( b < 8 ) b = 8;
+  *bw = (S16) ( b + 0.5 );
+}
+#endif
 /**********************************************************************/
 /*  Function two_pole_filter                                          */
 /**********************************************************************/
@@ -124,6 +159,9 @@ S16 d2pole_cf45(PVTM_T pVtm_t,
 		}
 	}
 
+#ifdef HSKLATT
+  hk_adjust ( &frequency, &bandwidth );
+#endif
 	/********************************************************************/
 	/*  Zap resonator if center frequency above maximum frequency.      */
 	/********************************************************************/
@@ -236,6 +274,9 @@ S32 d2pole_cf123(PVTM_T pVtm_t,
 		}
 	}
 
+#ifdef HSKLATT
+  hk_adjust ( &frequency, &bandwidth );
+#endif
 	/********************************************************************/
 	/*  Zap resonator if center frequency above maximum frequency.      */
 	/********************************************************************/
@@ -334,6 +375,9 @@ S16 d2pole_pf(PVTM_T pVtm_t,
 		}
 	}
 
+#ifdef HSKLATT
+  hk_adjust ( &frequency, &bandwidth );
+#endif
 	/********************************************************************/
 	/*  Zap resonator if center frequency above maximum frequency.      */
 	/********************************************************************/

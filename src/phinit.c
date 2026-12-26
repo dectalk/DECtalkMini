@@ -1,3 +1,4 @@
+#include "ratesplit.h"
 /*
  ***********************************************************************
  *
@@ -104,7 +105,7 @@ void phinit(LPTTS_HANDLE_T phTTS, BOOL bResetAll) {
 	init_phclause(pDph_t);
 
 	if(bResetAll) {
-		pKsd_t->sprate	 = 180;
+		RS_SET(pKsd_t, 180);
 		pDph_t->perpause = 0;
 		pDph_t->compause = 0;
 		memset(pDph_t->parstochip, 0, sizeof(pDph_t->parstochip));

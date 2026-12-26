@@ -151,6 +151,7 @@
 /***************************************************************************/
 
 #include "ph_def.h" // include ph_data.h
+#include "ratesplit.h"
 #include "dectalkf.h"
 
 /* Used here and by PH_SETAR.C,                    */
@@ -623,6 +624,18 @@ static void send_pars(LPTTS_HANDLE_T phTTS) {
 		pDph_t->delaypars[OUT_T0] = pDph_t->parstochip[OUT_T0];
 #ifdef DT499_SING
 		pDph_t->delaypars[20] = pDph_t->parstochip[20]; /* OUT_SF: pitch-period fraction (ph_sing_a440.h) */
+#ifdef RATESPLIT
+		/* speed split: sung frames are marked, so the vocal tract keeps their length at any speaking rate */
+		if(pDph_t->f0mode >= SINGING)
+			pDph_t->delaypars[20] |= 0x400;
+		else
+			pDph_t->delaypars[20] &= ~0x400;
+#endif
+#else
+#ifdef RATESPLIT
+		/* speed split: without the exact sung periods word 20 is otherwise unused; it only marks sung frames */
+		pDph_t->delaypars[20] = (pDph_t->f0mode >= SINGING) ? 0x400 : 0;
+#endif
 #endif
 
 		/* Panic halt. Kill off this clause. The SPC handler notes that
