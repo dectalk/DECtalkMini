@@ -1,3 +1,4 @@
+#include "ratesplit.h"
 /*
  ***********************************************************************
  *
@@ -270,7 +271,7 @@ void far kltask(LPTTS_HANDLE_T phTTS) {
 	pDph_t->tunedef[8]   = (short*)wendy_tune;
 #endif
 
-	pKsd_t->sprate = 180;
+	RS_SET (pKsd_t, 180);
 #ifdef WITHOUT_CALLOC
 	pDph_t->perpause = 0;
 	pDph_t->compause = 0;
@@ -416,17 +417,33 @@ void ph_loop(LPTTS_HANDLE_T phTTS, unsigned short* input) {
 			while(pKsd_t->async_change) {
 				if(pKsd_t->async_change & ASYNC_rate) {
 #ifdef SLOWTALK
-					pKsd_t->sprate = deadstop(pKsd_t->async_rate, 75, 600);
+#ifdef RATESPLIT
+					RS_SET(pKsd_t, deadstop(pKsd_t->async_rate, RS_MIN, RS_MAX));
 #else
-					pKsd_t->sprate = deadstop(pKsd_t->async_rate, 50, 600);
+					RS_SET(pKsd_t, deadstop(pKsd_t->async_rate, 75, 600));
+#endif
+#else
+#ifdef RATESPLIT
+					RS_SET(pKsd_t, deadstop(pKsd_t->async_rate, RS_MIN, RS_MAX));
+#else
+					RS_SET(pKsd_t, deadstop(pKsd_t->async_rate, 50, 600));
+#endif
 #endif
 					pKsd_t->async_change &= (~ASYNC_rate);
 				}
 				if(pKsd_t->async_change & ASYNC_rate_delta) {
 #ifdef SLOWTALK
-					pKsd_t->sprate = deadstop(pKsd_t->sprate + pKsd_t->async_rate, 75, 600);
+#ifdef RATESPLIT
+					RS_SET(pKsd_t, deadstop(pKsd_t->sprate_req + pKsd_t->async_rate, RS_MIN, RS_MAX));
 #else
-					pKsd_t->sprate = deadstop(pKsd_t->sprate + pKsd_t->async_rate, 50, 600);
+					RS_SET(pKsd_t, deadstop(pKsd_t->sprate_req + pKsd_t->async_rate, 75, 600));
+#endif
+#else
+#ifdef RATESPLIT
+					RS_SET(pKsd_t, deadstop(pKsd_t->sprate_req + pKsd_t->async_rate, RS_MIN, RS_MAX));
+#else
+					RS_SET(pKsd_t, deadstop(pKsd_t->sprate_req + pKsd_t->async_rate, 50, 600));
+#endif
 #endif
 					pKsd_t->async_change &= (~ASYNC_rate_delta);
 				}
@@ -567,9 +584,17 @@ void ph_loop(LPTTS_HANDLE_T phTTS, unsigned short* input) {
 #endif
 			case RATE:
 #ifdef SLOWTALK
-				pKsd_t->sprate = deadstop(buf[1], 50, 550);
+#ifdef RATESPLIT
+					RS_SET(pKsd_t, deadstop(buf[1], RS_MIN, RS_MAX));
 #else
-				pKsd_t->sprate = deadstop(buf[1], 75, 600);
+					RS_SET(pKsd_t, deadstop(buf[1], 50, 550));
+#endif
+#else
+#ifdef RATESPLIT
+					RS_SET(pKsd_t, deadstop(buf[1], RS_MIN, RS_MAX));
+#else
+					RS_SET(pKsd_t, deadstop(buf[1], 75, 600));
+#endif
 #endif
 				break;
 			case CPAUSE:

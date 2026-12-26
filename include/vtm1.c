@@ -1,3 +1,4 @@
+#include "ratesplit.h"
 /**********************************************************************
  *
  *                DECtalk Vocal Tract Model
@@ -233,6 +234,9 @@ S16 CompGainIncrement = 5; // per-sample gain increase
  * sixteenths of a quarter sample; 0x100 = sung frame, 0x200 = slide the period through the frame */
 #define OUT_SF_WORD 20
 #endif
+#ifndef OUT_SF_WORD
+#define OUT_SF_WORD 20	/* speed split: word 20 marks sung frames (ph_claus.c) */
+#endif
 #ifdef DT499
 #define SAT16(x) ((S16)((x) > 32767 ? 32767 : ((x) < -32768 ? -32768 : (x))))
 #endif
@@ -259,6 +263,27 @@ void setabc(int f, int bw, short* acoef, short* bcoef, short* ccoef);
 /**********************************************************************/
 /**********************************************************************/
 
+#include "hscurve.h"
+#ifndef HSCURVE
+#if defined(RATE8K) && defined(HSCURVE8)
+#define HSCURVE HSCURVE8
+#elif defined(RATE10K) && defined(HSCURVE10)
+#define HSCURVE HSCURVE10
+#elif !defined(RATE8K) && !defined(RATE10K) && defined(HSCURVE11)
+#define HSCURVE HSCURVE11
+#else
+#define HSCURVE {0}
+#endif
+#endif
+#ifndef RS_CLARITY
+#define RS_CLARITY 1
+#endif
+#ifdef RATESPLIT
+int vtm_rs_nsamp = 0;	/* samples in the frame just made (speed split) */
+#define VTM_NSAMP vtm_rs_nsamp
+#else
+#define VTM_NSAMP pVtm_t->uiNumberOfSamplesPerFrame
+#endif
 void speech_waveform_generator(LPTTS_HANDLE_T phTTS) {
 	S16  varcatch; /* eab 6/95 */
 	S16* variabpars;
@@ -437,7 +462,7 @@ void speech_waveform_generator(LPTTS_HANDLE_T phTTS) {
 	pVtm_t->sing_glide  = 0;
 	pVtm_t->sing_prev   = pVtm_t->sing_tot;
 	pVtm_t->sing_tot    = 16L * T0inS4;
-	if(variabpars[OUT_SF_WORD] != 0) {
+	if((variabpars[OUT_SF_WORD] & ~0x400) != 0) {	/* 0x400 only marks a sung frame for the speed split */
 		S32 tot = 16L * variabpars[OUT_T0] + (variabpars[OUT_SF_WORD] & 15);
 		if(pVtm_t->uiSampleRateChange == SAMPLE_RATE_INCREASE) tot = ((S32)pVtm_t->rate_scale * tot + 8192) >> 14;
 		else if(pVtm_t->uiSampleRateChange == SAMPLE_RATE_DECREASE)
@@ -617,6 +642,41 @@ void speech_waveform_generator(LPTTS_HANDLE_T phTTS) {
 
 	b3p  = 280;
 	r3pa = d2pole_pf(pVtm_t, &r3pb, &r3pc, F3inHZ, b3p, r3pg);
+#ifdef RATESPLIT
+  /* Speed split: faster than the phonetics speak (sprate), the frame is shortened so the same speech goes by
+     faster with its pitch and formants unchanged (TGSpeechBox / OpenTV). Sung frames keep their length. */
+  {
+    static S32 rs_acc = 0;
+    S32 req = pKsd_t->sprate_req, eff = pKsd_t->sprate;
+    vtm_rs_nsamp = pVtm_t->uiNumberOfSamplesPerFrame;
+    if ( req > eff && eff > 0 && !( variabpars[OUT_SF_WORD] & 0x500 ) )
+    {
+      /* how long the original took at this rate against 180 (Q12, every 20 wpm from 180 to 600, measured), so a
+         rate takes as long as it always did; only how it is said has changed */
+      static const S16 rs_dur[22] = { 4096,3963,3590,3341,3069,2927,2769,2636,2478,2339,2223,2063,1949,1826,1692,1563,1434,1323,1196,1093,983,907 };
+      S32 q_, i_, f_, num;
+      if ( eff == 180 && req > 180 && req <= 600 )
+      { i_ = ( req - 180 ) / 20; f_ = ( req - 180 ) % 20; q_ = rs_dur[i_] + ( i_ < 21 ? ( ( rs_dur[i_ + 1] - rs_dur[i_] ) * f_ ) / 20 : 0 ); }
+      else if ( eff == 180 && req > 600 ) q_ = ( (S32) rs_dur[21] * 600 ) / req;	/* past 600: on at the same pace */
+      else q_ = ( 4096 * eff ) / req;		/* slower than 75: the frames are lengthened */
+      if ( q_ > 4096 * 4 ) q_ = 4096 * 4;
+      num = ( ( (S32) pVtm_t->uiNumberOfSamplesPerFrame * q_ ) >> 4 ) + rs_acc;
+      vtm_rs_nsamp = num >> 8; rs_acc = num & 255;
+      if ( vtm_rs_nsamp < 4 ) vtm_rs_nsamp = 4;
+      if ( vtm_rs_nsamp > MAXIMUM_FRAME_SIZE ) vtm_rs_nsamp = MAXIMUM_FRAME_SIZE;
+      /* clarity (OpenTV): with frames this short a low voice's period would skip most of them, and the
+         cascade formants only change where a period starts; so they change with every frame here */
+      if ( RS_CLARITY && vtm_rs_nsamp * 4 < (S32) pVtm_t->uiNumberOfSamplesPerFrame * 3 )
+      {
+        pVtm_t->R3ca = d2pole_cf123( pVtm_t,pKsd_t,&pVtm_t->r3cb, &pVtm_t->r3cc, F3inHZ, B3inHZ, pVtm_t->r3cg );
+        pVtm_t->R2ca = d2pole_cf123( pVtm_t,pKsd_t,&pVtm_t->r2cb, &pVtm_t->r2cc, F2inHZ, B2inHZ, pVtm_t->r2cg );
+        pVtm_t->R1ca = d2pole_cf123( pVtm_t,pKsd_t,&pVtm_t->r1cb, &pVtm_t->r1cc, F1inHZ, B1inHZ, pVtm_t->r1cg );
+        if ( pVtm_t->R1ca > 16383 ) pVtm_t->R1ca = 16383;
+        pVtm_t->R1ca = pVtm_t->R1ca << 1;
+      }
+    }
+  }
+#endif
 
 	/********************************************************************/
 	/********************************************************************/
@@ -624,7 +684,7 @@ void speech_waveform_generator(LPTTS_HANDLE_T phTTS) {
 	/********************************************************************/
 	/********************************************************************/
 
-	for(ns = 0; ns < pVtm_t->uiNumberOfSamplesPerFrame; ns++) {
+	for(ns = 0; ns < VTM_NSAMP; ns++) {
 		/******************************************************************/
 		/******************************************************************/
 		/*  NOISE GENERATOR                                               */
@@ -1501,6 +1561,14 @@ void read_speaker_definition(LPTTS_HANDLE_T phTTS) {
 	pVtm_t->vtdTuneResults.c1max	= 0; /* maximum value within filter of casade 3 */
 
 	spdeftochip = (short*)&(pVtm_t->parambuff[1]);
+#ifdef HSKLATT
+  {   /* head-size factor against the voice's own head size (Paul Betty Harry Frank Dennis Kit Ursula Rita Wendy Val) */
+    static const short hk_own[10] = { 100, 100, 115, 90, 105, 80, 95, 95, 100, 100 };
+    int sp_ = ((SPD_CHIP *)spdeftochip)->speaker, fn_ = ((SPD_CHIP *)spdeftochip)->fnscale;
+    if ( sp_ < 0 || sp_ > 9 ) sp_ = 0;
+    hk_ratio = fn_ > 0 ? (double) fn_ / ( ( 200 - hk_own[sp_] ) * 41 ) : 1.0;
+  }
+#endif
 
 	/********************************************************************/
 	/*  Constants used in random number generation.                     */
@@ -1772,6 +1840,29 @@ void read_speaker_definition(LPTTS_HANDLE_T phTTS) {
 #endif
 	a1gain	     = ((SPD_CHIP*)spdeftochip)->r1ca; /*  13                  */
 	pVtm_t->r1cg = amptable[a1gain];
+#if defined(HSFIX_WIDE) || defined(HSKLATT)
+  /* Head size, smooth like Eloquence: each voice keeps the loudness it has at its own head size over the whole
+     range 65-145 (measured per voice at every head size, in tenths of a dB); the cascade input gain
+     is scaled by that amount, the rest going on the second resonator if it would pass full scale. At the voice's
+     own head size the table is 0, so standard voices are untouched. */
+  {
+    static const short hs_curve[10][81] = HSCURVE;
+    int fn_ = ((SPD_CHIP *)spdeftochip)->fnscale, sp_ = ((SPD_CHIP *)spdeftochip)->speaker;
+    if ( fn_ > 0 )
+    {
+      int hs_ = 200 - ( fn_ + 20 ) / 41, c10;	/* head size (whole steps; every one has its own entry) */
+      if ( sp_ < 0 || sp_ > 9 ) sp_ = 0;
+      if ( hs_ < 65 ) hs_ = 65; if ( hs_ > 145 ) hs_ = 145;
+      c10 = hs_curve[sp_][hs_ - 65];
+      if ( c10 != 0 )
+      {
+        double g_ = pow ( 10.0, -c10 / 200.0 ), v_ = pVtm_t->r1cg * g_;
+        if ( v_ > 32767.0 ) { double r_ = v_ / 32767.0; v_ = 32767.0; pVtm_t->r2cg = (S16) ( pVtm_t->r2cg * r_ > 32767.0 ? 32767.0 : pVtm_t->r2cg * r_ ); }
+        pVtm_t->r1cg = (S16) ( v_ + 0.5 );
+      }
+    }
+  }
+#endif
 
 	/********************************************************************/
 	/*  Constants that determine the duration of the open phase of the  */

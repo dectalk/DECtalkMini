@@ -1,3 +1,4 @@
+#include "ratesplit.h"
 /*
  ***********************************************************************
  *
@@ -236,7 +237,7 @@ void us_phtiming(LPTTS_HANDLE_T phTTS) {
 		}
 		/* Rule 3: Shortening of non-phrase-final syllabics */
 		if(feasyllabiccur && (strucboucur < FVPNEXT)) {
-			if((strucboucur < FPPNEXT) || (pKsd_t->sprate > 160))
+			if((strucboucur < FPPNEXT) || (RS_PHRASE(pKsd_t->sprate) > 160))
 				prcnt = mlsh1(N70PRCNT, prcnt);
 		}
 
